@@ -1,0 +1,79 @@
+{
+  "id": "meridianfail0001",
+  "name": "06 · Live Failure Drill",
+  "versionId": "0dcb4509-fbc2-483a-a8f3-b3d7a1425eb1",
+  "nodes": [
+    {
+      "id": "11f8a8a6-b5c9-4136-a53f-2836c871b65d",
+      "name": "Failure Drill Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "failure-drill",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "webhookId": "a044d2b0-1434-4735-a962-7d32d3c969b6"
+    },
+    {
+      "id": "b8dfc02d-7fc8-44e8-ac43-c9aed6fbf8ff",
+      "name": "Simulate Upstream CRM 503",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "errorMessage": "Simulated upstream CRM HTTP 503 Service Unavailable (failure drill verifying 05 Shared Error Handler)."
+      }
+    },
+    {
+      "id": "f1f7b20d-3031-45cd-a190-a4bf4990f14c",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -240
+      ],
+      "parameters": {
+        "content": "## 06 · Live Failure Drill\nTriggers a simulated upstream CRM 503 error so you can verify `05 · Shared Error Handler` catching it live in n8n, logging it to `automation_errors`, flashing the Ops Board incident bar, and emailing the failing step + execution link.",
+        "width": 520,
+        "height": 170,
+        "color": 7
+      }
+    }
+  ],
+  "connections": {
+    "Failure Drill Webhook": {
+      "main": [
+        [
+          {
+            "node": "Simulate Upstream CRM 503",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "errorWorkflow": "meridianerr00001"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

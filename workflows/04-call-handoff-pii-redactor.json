@@ -1,0 +1,594 @@
+{
+  "id": "meridiancall0001",
+  "name": "04 · Call Handoff & PII Redactor",
+  "versionId": "907fbf5c-9c88-4bba-a205-ac7415dda7e1",
+  "nodes": [
+    {
+      "id": "fb5fc9d2-c334-45f5-a952-03998ed71c4d",
+      "name": "Call Recording Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        100
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "call-transcript",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "f1166039-78d1-42ba-a002-50c5e5f63452"
+    },
+    {
+      "id": "3a23590c-b88f-490f-a8e5-71fa1440c85c",
+      "name": "Compute Expected HMAC-SHA256",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        220,
+        100
+      ],
+      "parameters": {
+        "action": "hmac",
+        "binaryData": false,
+        "type": "SHA256",
+        "value": "={{ `${String($json.body?.call_id ?? $json.call_id ?? '').trim()}:${String($json.body?.account_name ?? $json.account_name ?? 'Unknown Account').trim()}:${String($json.body?.transcript ?? $json.transcript ?? '')}` }}",
+        "dataPropertyName": "expected_hmac",
+        "encoding": "hex"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "meridianCrypto01",
+          "name": "Meridian Local Webhook HMAC"
+        }
+      }
+    },
+    {
+      "id": "b2577f2d-47a5-408d-a358-035f80936201",
+      "name": "Verify HMAC Signature & Filter Noise",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Shared helpers from src/shared.js: timingSafeEqualHex\nfunction timingSafeEqualHex(a, b) {\n  const left = String(a || '').trim().toLowerCase();\n  const right = String(b || '').trim().toLowerCase();\n  if (!left || !right) return false;\n  const maxLen = Math.max(left.length, right.length);\n  let diff = left.length ^ right.length;\n  for (let i = 0; i < maxLen; i++) {\n    diff |= (left.charCodeAt(i) || 0) ^ (right.charCodeAt(i) || 0);\n  }\n  return diff === 0;\n}\n\n// ---- Node logic ----\nconst req = $input.first().json;\nconst headers = req.headers || {};\nconst body = req.body ?? req ?? {};\nconst sig = String(headers['x-webhook-signature'] || headers['X-Webhook-Signature'] || body.signature || '').trim();\nconst callId = String(body.call_id || '').trim();\nconst account = String(body.account_name || 'Unknown Account').trim();\nconst expected = String(req.expected_hmac || '').trim();\n\nif (!timingSafeEqualHex(sig, expected)) {\n  return [{ json: { auth_ok: false, http_status: 401, ok: false, action: 'unauthorized', reason: 'Invalid or missing X-Webhook-Signature' } }];\n}\n\nconst durationMin = Number(body.duration_min || 0);\nconst outcome = String(body.outcome || 'CLOSED_WON').trim();\nif (durationMin < 5 || outcome === 'INTERNAL_ONLY' || outcome === 'NOT_CLOSED') {\n  return [{\n    json: {\n      auth_ok: true,\n      skip: true,\n      call_id: callId,\n      account_name: account,\n      outcome,\n      duration_min: durationMin,\n      reason: `Call skipped cleanly (outcome=${outcome}, duration=${durationMin}m)`,\n    },\n  }];\n}\n\nreturn [{\n  json: {\n    auth_ok: true,\n    skip: false,\n    call_id: callId,\n    account_name: account,\n    outcome,\n    duration_min: durationMin,\n    package_sold: String(body.package_sold || 'Growth Retainer'),\n    raw_transcript: String(body.transcript || ''),\n  },\n}];"
+      }
+    },
+    {
+      "id": "3d383a1e-278a-4fc2-ab36-de0bbdc71077",
+      "name": "Signature Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        680,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7b1adf36-70c2-41a9-abe2-f1341ac16af0",
+              "leftValue": "={{ $json.auth_ok === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "7291d047-222d-4f0d-add5-1cf0eec6d7a6",
+      "name": "Respond 401 Unauthorized",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        920,
+        300
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": "={{ 401 }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json; charset=utf-8"
+              }
+            ]
+          },
+          "enableStreaming": false
+        }
+      }
+    },
+    {
+      "id": "8faede66-3685-4dfc-a388-f4c155ed0707",
+      "name": "Processable Call?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        920,
+        20
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "615da4ad-ad56-4af0-a092-927da54dc7f1",
+              "leftValue": "={{ $json.skip !== true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "6ed5aef5-a9b8-4be0-a0dc-71c568ed986c",
+      "name": "Build Call Skip Audit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1160,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const d = $('Verify HMAC Signature & Filter Noise').first().json;\nreturn [{\n  json: {\n    ts: new Date().toISOString(),\n    workflow: '04 · Call Handoff & PII Redactor',\n    outcome: 'SKIPPED',\n    summary: `${d.call_id} (${d.account_name}): ${d.reason}`,\n    detail: d.reason,\n  },\n}];"
+      }
+    },
+    {
+      "id": "0cac90bd-ac41-4efa-a61b-6b8b8e5c34d2",
+      "name": "Log Call Skipped",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1400,
+        200
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ops_audit_log"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "6102c864-814e-4c88-a621-13f21604d6e1",
+      "name": "Respond Call Skipped",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1640,
+        200
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ (() => { const d = $('Verify HMAC Signature & Filter Noise').first().json; return JSON.stringify({ ok: true, action: 'skipped_noise', call_id: d.call_id, reason: d.reason }); })() }}",
+        "options": {
+          "responseCode": "={{ $json.http_status || 200 }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json; charset=utf-8"
+              }
+            ]
+          },
+          "enableStreaming": false
+        }
+      }
+    },
+    {
+      "id": "f6f068c7-63db-431d-aa8c-ac42f9f74abb",
+      "name": "Redact Payment PII & Extract Owners",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1160,
+        -80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Shared helpers from src/shared.js: redactPaymentPII, extractTimestampedSegments, findSegmentTimestamp\nfunction redactPaymentPII(text) {\n  let out = String(text || '');\n  let count = 0;\n  // Credit/debit card sequences (13-19 digits with optional single spaces/hyphens)\n  out = out.replace(/\\b(?:\\d[ -]?){12,18}\\d\\b/g, () => { count++; return '[REDACTED-CARD]'; });\n  // Explicit CVV / CVC / security code / routing / ABA / account numbers (including conversational connectors like \"My CVV is 123\" or \"routing number 021000021\")\n  out = out.replace(\n    /\\b(cvv|cvc|security\\s+code|routing|aba|bank\\s+account|account|acct)(?:\\s+(?:number|num|no\\.?))?(?:\\s+(?:is|was))?\\s*[:#-]?\\s*\\d{3,12}\\b/gi,\n    (_, label) => {\n      count++;\n      return `${label}: [REDACTED-BANK]`;\n    }\n  );\n  // SSN pattern\n  out = out.replace(/\\b\\d{3}-\\d{2}-\\d{4}\\b/g, () => { count++; return '[REDACTED-SSN]'; });\n  return { redactedText: out, redactionCount: count };\n}\n\nfunction extractTimestampedSegments(text) {\n  const src = String(text || '');\n  const re = /\\[(\\d{1,2}:\\d{2})\\]/g;\n  const matches = [];\n  let m;\n  while ((m = re.exec(src)) !== null) {\n    matches.push({ ts: m[1], idx: m.index, end: re.lastIndex });\n  }\n  if (!matches.length) {\n    return [{ ts: 'unmarked', text: src }];\n  }\n  const segs = [];\n  if (matches[0].idx > 0) {\n    segs.push({ ts: 'unmarked', text: src.slice(0, matches[0].idx).trim() });\n  }\n  for (let i = 0; i < matches.length; i++) {\n    const start = matches[i].end;\n    const end = i + 1 < matches.length ? matches[i + 1].idx : src.length;\n    segs.push({ ts: matches[i].ts, text: src.slice(start, end).trim() });\n  }\n  return segs;\n}\n\nfunction findSegmentTimestamp(segments, pattern, fallback = 'unmarked') {\n  for (const seg of segments) {\n    if (pattern.test(seg.text)) return seg.ts;\n  }\n  return fallback;\n}\n\n// ---- Node logic ----\nconst d = $('Verify HMAC Signature & Filter Noise').first().json;\nconst { redactedText, redactionCount } = redactPaymentPII(d.raw_transcript);\nconst lower = redactedText.toLowerCase();\nconst segments = extractTimestampedSegments(redactedText);\nconst firstMarkedTs = segments.find((s) => s.ts !== 'unmarked')?.ts || 'unmarked';\n\nconst tasks = [];\ntasks.push({\n  owner: 'Account Manager',\n  ts: findSegmentTimestamp(segments, /\\b(kick\\s*off|onboard|access|credentials|welcome|confirmed)\\b/i, firstMarkedTs),\n  task: `Kick off ${d.package_sold} onboarding and confirm access credentials`,\n});\nif (lower.includes('audit') || lower.includes('ads') || lower.includes('campaign')) {\n  tasks.push({\n    owner: 'Media Buying',\n    ts: findSegmentTimestamp(segments, /\\b(audit|ads?|campaign)\\b/i, firstMarkedTs),\n    task: 'Run 90-day ad account audit promised during discovery call',\n  });\n}\nif (lower.includes('landing page') && !d.package_sold.toLowerCase().includes('ads')) {\n  tasks.push({\n    owner: 'Ops Approval (Scope Guard)',\n    ts: findSegmentTimestamp(segments, /landing\\s+page/i, firstMarkedTs),\n    task: 'Confirm with Ops: rep mentioned custom landing pages outside standard package scope',\n  });\n}\nif (lower.includes('webhook') || lower.includes('crm') || lower.includes('zapier')) {\n  tasks.push({\n    owner: 'Automation Eng',\n    ts: findSegmentTimestamp(segments, /\\b(webhook|crm|zapier)\\b/i, firstMarkedTs),\n    task: 'Map existing CRM webhooks and schedule Zapier shadow cutover',\n  });\n}\n\nconst ownersSummary = tasks.map((t) => `[${t.ts}] ${t.owner}: ${t.task}`).join(' | ');\nreturn [{\n  json: {\n    call_id: d.call_id,\n    account_name: d.account_name,\n    outcome: d.outcome,\n    duration_min: d.duration_min,\n    redacted_count: redactionCount,\n    owners_summary: ownersSummary,\n    transcript_excerpt: redactedText.slice(0, 260),\n    tasks,\n    recorded_at: new Date().toISOString(),\n  },\n}];"
+      }
+    },
+    {
+      "id": "e93aa947-f6a4-423f-acd7-01329ea19609",
+      "name": "Prepare Call Handoff Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1400,
+        -80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const d = $('Redact Payment PII & Extract Owners').first().json;\nreturn [{\n  json: {\n    call_id: d.call_id,\n    account_name: d.account_name,\n    outcome: d.outcome,\n    duration_min: d.duration_min,\n    redacted_count: d.redacted_count,\n    owners_summary: d.owners_summary,\n    transcript_excerpt: d.transcript_excerpt,\n    recorded_at: d.recorded_at,\n  },\n}];"
+      }
+    },
+    {
+      "id": "fac134dd-38fa-46c4-a3f7-08b2f05c036f",
+      "name": "Save Queryable Handoff Row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1620,
+        -80
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "call_handoffs"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d5ceb9c2-8efe-4109-aaf1-8184b3f8d2f6",
+      "name": "Draft Team Handoff Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1840,
+        -80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Shared helpers from src/shared.js: CONFIG, esc, emailLayout\nconst CONFIG = {\n  baseUrl: 'http://127.0.0.1:5678',\n  inboxUrl: 'http://127.0.0.1:8025',\n  assetsUrl: 'http://127.0.0.1:8027',\n  company: 'Meridian Ops',\n  fromEmail: 'automations@meridianops.example',\n  opsEmail: 'ops-team@meridianops.example',\n  cutoffIso: '2026-10-15T13:00:00Z',\n};\n\nfunction esc(value) {\n  return String(value ?? '').replace(/[&<>\"']/g, (ch) => ({\n    '&': '&amp;',\n    '<': '&lt;',\n    '>': '&gt;',\n    '\"': '&quot;',\n    \"'\": '&#39;',\n  }[ch]));\n}\n\nfunction emailLayout({ preheader, title, bodyHtml, button, footerNote }) {\n  const btn = button\n    ? `<p style=\"margin:22px 0 8px\"><a href=\"${esc(button.url)}\" style=\"display:inline-block;background:#1F3FD0;color:#FFFFFF;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:3px\">${esc(button.label)}</a></p>`\n    : '';\n  return `<!doctype html>\n<html>\n<head><meta charset=\"utf-8\"><title>${esc(title || CONFIG.company)}</title></head>\n<body style=\"margin:0;padding:24px;background:#FFFFFF;color:#111111;font-family:'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5\">\n  <div style=\"display:none;max-height:0;overflow:hidden\">${esc(preheader || '')}</div>\n  <div style=\"max-width:600px;margin:0 auto;border-top:3px solid #111111;padding-top:16px\">\n    <div style=\"font-size:12px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:#1F3FD0;margin-bottom:6px\">${esc(CONFIG.company)}</div>\n    ${title ? `<h1 style=\"margin:0 0 14px;font-size:22px;line-height:1.2;color:#111111\">${esc(title)}</h1>` : ''}\n    ${bodyHtml}\n    ${btn}\n    <p style=\"margin:24px 0 0;padding-top:12px;border-top:1px solid #D4D4D4;font-size:12px;color:#5A5A5A\">${esc(footerNote || 'Local production showcase — synthetic data only.')}</p>\n  </div>\n</body>\n</html>`;\n}\n\n// ---- Node logic ----\nconst d = $('Redact Payment PII & Extract Owners').first().json;\nconst itemsHtml = d.tasks.map((t) => `<li><b>[${esc(t.ts)}] ${esc(t.owner)}:</b> ${esc(t.task)}</li>`).join('');\nconst html = emailLayout({\n  preheader: `${d.account_name} closed — ${d.tasks.length} team action items (${d.redacted_count} PII tokens redacted)`,\n  title: `Closed-Sale Handoff: ${d.account_name}`,\n  bodyHtml: `<p><b>Call ID:</b> ${esc(d.call_id)} (${d.duration_min} min) · <b>Payment PII redacted before extraction:</b> ${d.redacted_count}</p>\n    <ul>${itemsHtml}</ul>\n    <p style=\"font-size:13px;color:#555\"><b>Sanitized transcript excerpt:</b> ${esc(d.transcript_excerpt)}</p>`,\n});\nreturn [{ json: { from: `${CONFIG.company} Call Handoff <${CONFIG.fromEmail}>`, to: CONFIG.opsEmail, subject: `Sales Handoff: ${d.account_name} (${d.redacted_count} PII redacted)`, html } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "6561c173-6764-43f4-aca6-3313ca4a431d",
+      "name": "Send Team Handoff Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2060,
+        -80
+      ],
+      "parameters": {
+        "fromEmail": "={{ $json.from }}",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "meridianSmtp0001",
+          "name": "Meridian Local Inbox (MailDev)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "338368a6-9490-4840-a45c-47cc55db044c",
+      "name": "Build Handoff Audit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2280,
+        -80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const d = $('Redact Payment PII & Extract Owners').first().json;\nreturn [{\n  json: {\n    ts: new Date().toISOString(),\n    workflow: '04 · Call Handoff & PII Redactor',\n    outcome: 'HANDOFF_SENT',\n    summary: `${d.account_name} (${d.call_id}): redacted ${d.redacted_count} card/bank tokens, dispatched ${d.tasks.length} role tasks`,\n    detail: d.owners_summary,\n  },\n}];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "afe505c4-17a2-4378-a174-29d8f74bdae0",
+      "name": "Log Call Handoff",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2500,
+        -80
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ops_audit_log"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "471f48e0-127c-4bac-ad84-d2205d5428af",
+      "name": "Respond Handoff Sent",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2720,
+        -80
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ (() => { const d = $('Redact Payment PII & Extract Owners').first().json; return JSON.stringify({ ok: true, action: 'handoff_dispatched', call_id: d.call_id, redacted_count: d.redacted_count, task_count: d.tasks.length, tasks: d.tasks, transcript_excerpt: d.transcript_excerpt }); })() }}",
+        "options": {
+          "responseCode": "={{ $json.http_status || 200 }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json; charset=utf-8"
+              }
+            ]
+          },
+          "enableStreaming": false
+        }
+      }
+    },
+    {
+      "id": "ef211359-8774-4f51-a7a7-942360e2b0ae",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -300
+      ],
+      "parameters": {
+        "content": "## Call Handoff\nProcesses closed-won call recordings into team action items.\n- Verifies native HMAC-SHA256 over call_id + account + transcript (401 on missing/tampered)\n- Skips short or unclosed calls\n- Strips card, CVV, routing, and SSN digits before extraction or storage\n- Extracts dynamic [MM:SS] timestamps from transcript and flags out-of-scope promises",
+        "width": 680,
+        "height": 200,
+        "color": 7
+      }
+    }
+  ],
+  "connections": {
+    "Call Recording Webhook": {
+      "main": [
+        [
+          {
+            "node": "Compute Expected HMAC-SHA256",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Expected HMAC-SHA256": {
+      "main": [
+        [
+          {
+            "node": "Verify HMAC Signature & Filter Noise",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify HMAC Signature & Filter Noise": {
+      "main": [
+        [
+          {
+            "node": "Signature Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signature Valid?": {
+      "main": [
+        [
+          {
+            "node": "Processable Call?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond 401 Unauthorized",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Processable Call?": {
+      "main": [
+        [
+          {
+            "node": "Redact Payment PII & Extract Owners",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Call Skip Audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Call Skip Audit": {
+      "main": [
+        [
+          {
+            "node": "Log Call Skipped",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Call Skipped": {
+      "main": [
+        [
+          {
+            "node": "Respond Call Skipped",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Redact Payment PII & Extract Owners": {
+      "main": [
+        [
+          {
+            "node": "Prepare Call Handoff Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Call Handoff Row": {
+      "main": [
+        [
+          {
+            "node": "Save Queryable Handoff Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Queryable Handoff Row": {
+      "main": [
+        [
+          {
+            "node": "Draft Team Handoff Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Team Handoff Email": {
+      "main": [
+        [
+          {
+            "node": "Send Team Handoff Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Team Handoff Email": {
+      "main": [
+        [
+          {
+            "node": "Build Handoff Audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Handoff Audit": {
+      "main": [
+        [
+          {
+            "node": "Log Call Handoff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Call Handoff": {
+      "main": [
+        [
+          {
+            "node": "Respond Handoff Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "errorWorkflow": "meridianerr00001"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

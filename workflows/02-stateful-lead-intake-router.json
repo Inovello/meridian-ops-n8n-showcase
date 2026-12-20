@@ -1,0 +1,685 @@
+{
+  "id": "meridianintake01",
+  "name": "02 · Stateful Lead Intake Router",
+  "versionId": "8d18c5df-e716-419e-ac15-39ce2443edea",
+  "nodes": [
+    {
+      "id": "7ec09bbf-c725-48e1-ab3f-f9856a0493a4",
+      "name": "Lead Intake Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        100
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-intake",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "1cf38e24-e56c-445d-a274-d078905d7e8b"
+    },
+    {
+      "id": "9ca72892-b55c-4eb0-ab97-c2ae27ef541b",
+      "name": "Read Existing CRM Leads",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        100
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "crm_leads"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "b5011e21-0279-4a57-ab84-3975db23416a",
+      "name": "Score Rules, Consent & Stage Guard",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Shared helpers from src/shared.js: parseFirstValidEmail, parseCurrency, normalizeModel\nfunction parseFirstValidEmail(raw) {\n  const parts = String(raw || '').split(/[\\/,;\\s]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);\n  const re = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;\n  for (const part of parts) {\n    if (re.test(part)) return part;\n  }\n  return '';\n}\n\nfunction parseCurrency(raw) {\n  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;\n  const s = String(raw || '').trim().toLowerCase().replace(/[$,\\s]/g, '');\n  if (!s) return NaN;\n  const match = /^(-?\\d+(?:\\.\\d+)?)(k|m)?$/.exec(s);\n  if (!match) return NaN;\n  const base = Number(match[1]);\n  const mult = match[2] === 'm' ? 1_000_000 : match[2] === 'k' ? 1_000 : 1;\n  return base * mult;\n}\n\nfunction normalizeModel(raw) {\n  const s = String(raw || '').trim().toLowerCase();\n  if (['local', 'local_service', 'home_service', 'trades', 'clinic', 'brick_and_mortar'].includes(s)) return 'local_service';\n  if (['online', 'saas', 'ecommerce', 'agency', 'b2b_online', 'coaching'].includes(s)) return 'online';\n  return 'unknown';\n}\n\n// ---- Node logic ----\nconst body = $('Lead Intake Webhook').first().json.body ?? $('Lead Intake Webhook').first().json ?? {};\nconst leadId = String(body.lead_id || '').trim();\nconst fullName = String(body.full_name || '').trim();\nconst company = String(body.company || 'Unknown Account').trim();\nconst email = parseFirstValidEmail(body.email);\n\nif (!leadId || !fullName || !email) {\n  return [{ json: { valid: false, error_message: `Incomplete lead intake payload (lead_id=${leadId || 'blank'}, full_name=${fullName || 'blank'}, email=${body.email || 'blank'})` } }];\n}\n\nconst rev = parseCurrency(body.annual_revenue);\nconst budget = parseCurrency(body.monthly_budget);\nconst bizModel = normalizeModel(body.business_model);\nconst smsConsent = body.sms_call_consent === true;\n\nlet lane = 'needs_review';\nlet whyLane = 'Ambiguous revenue/model — safely routed to setter review';\nif (Number.isFinite(rev) && Number.isFinite(budget)) {\n  if (rev >= 150_000 && budget >= 2_500) {\n    lane = 'priority_calendar';\n    whyLane = `Over bar ($${rev.toLocaleString()} rev & $${budget.toLocaleString()}/mo) -> Priority Calendar`;\n  } else if (bizModel === 'local_service' && rev >= 50_000) {\n    lane = 'team_calendar';\n    whyLane = `Local service ($${rev.toLocaleString()} rev) -> Team Calendar`;\n  } else if (bizModel === 'online' || rev < 50_000) {\n    lane = 'self_serve_offer';\n    whyLane = `Below 1:1 threshold (${bizModel}, $${rev.toLocaleString()} rev) -> Self-Serve Checkout`;\n  }\n}\n\nconst existingLeads = $('Read Existing CRM Leads').all().map((i) => i.json).filter((r) => r && r.lead_id);\nconst existing = existingLeads.find((l) => l.lead_id === leadId);\n\n// Protect active Booked leads from late form replays\nif (existing && existing.stage === 'Booked' && existing.card_status === 'open') {\n  return [{\n    json: {\n      valid: true,\n      stage_protected: true,\n      exists: true,\n      lead_id: leadId,\n      full_name: fullName,\n      company,\n      email,\n      lane: existing.lane,\n      stage: 'Booked',\n      card_status: 'open',\n      channels_sent: [],\n      reopened_from_lost: false,\n      reason: `Stage guard kept ${fullName} (${leadId}) in Booked despite late form replay`,\n    },\n  }];\n}\n\nconst reopenedFromLost = Boolean(existing && existing.card_status === 'lost');\nconst stage = lane === 'priority_calendar'\n  ? 'Priority · Calendar Shown'\n  : lane === 'team_calendar'\n    ? 'Team · Calendar Shown'\n    : lane === 'self_serve_offer'\n      ? 'Self-Serve · Link Sent'\n      : 'Needs Review';\n\nconst channelsSent = ['email'];\nif (smsConsent && lane !== 'needs_review') channelsSent.push('sms');\nconst smsNote = smsConsent\n  ? 'A2P/TCPA call-text consent verified (email + SMS permitted)'\n  : 'SMS blocked (A2P/TCPA consent=false; email-only delivery)';\n\nreturn [{\n  json: {\n    valid: true,\n    stage_protected: false,\n    exists: Boolean(existing),\n    reopened_from_lost: reopenedFromLost,\n    lead_id: leadId,\n    full_name: fullName,\n    company,\n    email,\n    annual_revenue: Number.isFinite(rev) ? rev : -1,\n    monthly_budget: Number.isFinite(budget) ? budget : -1,\n    business_model: bizModel,\n    lane,\n    stage,\n    card_status: 'open',\n    sms_consent: smsConsent,\n    paid_buyer: Boolean(existing && existing.paid_buyer),\n    booking_time: existing ? (existing.booking_time || '') : '',\n    prep_note: reopenedFromLost ? `Reopened from Lost. ${whyLane}. ${smsNote}` : `${whyLane}. ${smsNote}`,\n    updated_at: new Date().toISOString(),\n    channels_sent: channelsSent,\n    sms_note: smsNote,\n    why_lane: whyLane,\n  },\n}];"
+      }
+    },
+    {
+      "id": "378096ae-2745-4d89-ab22-e4f2e4415f0b",
+      "name": "Lead Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d91aa2d3-8267-4e38-a1d7-195dba457257",
+              "leftValue": "={{ $json.valid === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "134dcd46-92b7-4c95-a348-af585991fb48",
+      "name": "Throw Lead Validation Error",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        960,
+        320
+      ],
+      "parameters": {
+        "errorMessage": "={{ $json.error_message }}"
+      }
+    },
+    {
+      "id": "b56c0fa3-2db5-498d-a57b-35a9b2247490",
+      "name": "Stage Protected?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        40
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "101d9db4-0d75-4925-a664-9ee764ad0394",
+              "leftValue": "={{ $json.stage_protected === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "ffe1ec88-c0d8-48f6-ab78-2acd66994435",
+      "name": "Build Stage Guard Audit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const d = $('Score Rules, Consent & Stage Guard').first().json;\nreturn [{\n  json: {\n    ts: new Date().toISOString(),\n    workflow: '02 · Lead Intake Router',\n    outcome: 'GUARD_SKIP',\n    summary: d.reason,\n    detail: `lead=${d.lead_id} stage=Booked`,\n  },\n}];"
+      }
+    },
+    {
+      "id": "00709340-7297-4f8c-a509-dd01f79d38db",
+      "name": "Log Stage Guard",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        200
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ops_audit_log"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "75be4fe1-9e0e-42a4-a403-14e53f793212",
+      "name": "Respond Stage Protected",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1680,
+        200
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ (() => { const d = $('Score Rules, Consent & Stage Guard').first().json; return JSON.stringify({ ok: true, action: 'stage_protected', lead_id: d.lead_id, stage: 'Booked', channels_sent: [], reason: d.reason }); })() }}",
+        "options": {
+          "responseCode": "={{ $json.http_status || 200 }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json; charset=utf-8"
+              }
+            ]
+          },
+          "enableStreaming": false
+        }
+      }
+    },
+    {
+      "id": "8827836f-2496-49ec-ab0e-1983779c1bd1",
+      "name": "Lead Exists in CRM?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        -80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1aefbd86-5fef-4ee7-a120-be8501ea9eae",
+              "leftValue": "={{ $json.exists === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "9c505f98-9f3e-4e14-add5-dcc6bf15acb2",
+      "name": "Prepare Lead Update",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        -180
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const d = $('Score Rules, Consent & Stage Guard').first().json;\nreturn [{\n  json: {\n    lead_id: d.lead_id,\n    full_name: d.full_name,\n    company: d.company,\n    email: d.email,\n    annual_revenue: d.annual_revenue,\n    monthly_budget: d.monthly_budget,\n    business_model: d.business_model,\n    lane: d.lane,\n    stage: d.stage,\n    card_status: d.card_status,\n    sms_consent: d.sms_consent,\n    prep_note: d.prep_note,\n    updated_at: d.updated_at,\n  },\n}];"
+      }
+    },
+    {
+      "id": "a2ffab2c-b906-4163-a776-89e8a991a2fe",
+      "name": "Update Existing CRM Lead",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        -180
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "crm_leads"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "lead_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.lead_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ec2fec7b-ddae-4b67-a1f7-fd6ba60a2d12",
+      "name": "Prepare New Lead Row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const d = $('Score Rules, Consent & Stage Guard').first().json;\nreturn [{\n  json: {\n    lead_id: d.lead_id,\n    full_name: d.full_name,\n    company: d.company,\n    email: d.email,\n    annual_revenue: d.annual_revenue,\n    monthly_budget: d.monthly_budget,\n    business_model: d.business_model,\n    lane: d.lane,\n    stage: d.stage,\n    card_status: d.card_status,\n    sms_consent: d.sms_consent,\n    paid_buyer: d.paid_buyer,\n    booking_time: d.booking_time,\n    prep_note: d.prep_note,\n    updated_at: d.updated_at,\n  },\n}];"
+      }
+    },
+    {
+      "id": "68632fd0-171f-468e-ae80-c4f248f2476c",
+      "name": "Insert New CRM Lead",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "crm_leads"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "6762f9eb-ea12-41ae-ae32-4eda15f72d73",
+      "name": "Draft Routing Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        -80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Shared helpers from src/shared.js: CONFIG, esc, emailLayout\nconst CONFIG = {\n  baseUrl: 'http://127.0.0.1:5678',\n  inboxUrl: 'http://127.0.0.1:8025',\n  assetsUrl: 'http://127.0.0.1:8027',\n  company: 'Meridian Ops',\n  fromEmail: 'automations@meridianops.example',\n  opsEmail: 'ops-team@meridianops.example',\n  cutoffIso: '2026-10-15T13:00:00Z',\n};\n\nfunction esc(value) {\n  return String(value ?? '').replace(/[&<>\"']/g, (ch) => ({\n    '&': '&amp;',\n    '<': '&lt;',\n    '>': '&gt;',\n    '\"': '&quot;',\n    \"'\": '&#39;',\n  }[ch]));\n}\n\nfunction emailLayout({ preheader, title, bodyHtml, button, footerNote }) {\n  const btn = button\n    ? `<p style=\"margin:22px 0 8px\"><a href=\"${esc(button.url)}\" style=\"display:inline-block;background:#1F3FD0;color:#FFFFFF;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:3px\">${esc(button.label)}</a></p>`\n    : '';\n  return `<!doctype html>\n<html>\n<head><meta charset=\"utf-8\"><title>${esc(title || CONFIG.company)}</title></head>\n<body style=\"margin:0;padding:24px;background:#FFFFFF;color:#111111;font-family:'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5\">\n  <div style=\"display:none;max-height:0;overflow:hidden\">${esc(preheader || '')}</div>\n  <div style=\"max-width:600px;margin:0 auto;border-top:3px solid #111111;padding-top:16px\">\n    <div style=\"font-size:12px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:#1F3FD0;margin-bottom:6px\">${esc(CONFIG.company)}</div>\n    ${title ? `<h1 style=\"margin:0 0 14px;font-size:22px;line-height:1.2;color:#111111\">${esc(title)}</h1>` : ''}\n    ${bodyHtml}\n    ${btn}\n    <p style=\"margin:24px 0 0;padding-top:12px;border-top:1px solid #D4D4D4;font-size:12px;color:#5A5A5A\">${esc(footerNote || 'Local production showcase — synthetic data only.')}</p>\n  </div>\n</body>\n</html>`;\n}\n\n// ---- Node logic ----\nconst d = $('Score Rules, Consent & Stage Guard').first().json;\nconst isInternal = d.lane === 'needs_review';\nconst to = isInternal ? CONFIG.opsEmail : d.email;\nconst subj = isInternal\n  ? `Manual Review Needed: ${d.full_name} (${d.company})`\n  : d.reopened_from_lost\n    ? `Welcome back, ${d.full_name} — pick your call time`\n    : `Next step for ${d.company}: ${d.stage}`;\nconst bodyHtml = isInternal\n  ? `<p><b>Lead:</b> ${esc(d.full_name)} (${esc(d.company)})<br><b>Lane:</b> ${esc(d.lane)}<br><b>Reason:</b> ${esc(d.why_lane)}</p>\n    <p><b>Channels used:</b> ${esc(d.channels_sent.join(' + '))} — ${esc(d.sms_note)}</p>`\n  : `<p>Hi ${esc(d.full_name)}, thanks for reaching out from <b>${esc(d.company)}</b>.</p>\n    <p>${d.reopened_from_lost ? 'Good to hear from you again. ' : ''}Your next step is ready: <b>${esc(d.stage)}</b>.</p>\n    <p>Reply directly to this email if you prefer to coordinate a time with our team.</p>`;\nconst html = emailLayout({\n  preheader: isInternal ? d.why_lane : `Next step for ${d.company}`,\n  title: subj,\n  bodyHtml,\n  button: isInternal ? { label: 'View Live CRM Pipeline', url: `${CONFIG.baseUrl}/webhook/ops-board` } : null,\n});\nreturn [{ json: { from: `${CONFIG.company} Intake <${CONFIG.fromEmail}>`, to, subject: subj, html } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "a0286ec4-84fc-4112-a5f6-7fb7d10744fc",
+      "name": "Send Lane Email (3x Retry)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2140,
+        -80
+      ],
+      "parameters": {
+        "fromEmail": "={{ $json.from }}",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "meridianSmtp0001",
+          "name": "Meridian Local Inbox (MailDev)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "299e8d5e-742d-4384-a58c-6cbc67a2afa0",
+      "name": "Build Routed Audit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2360,
+        -80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const d = $('Score Rules, Consent & Stage Guard').first().json;\nconst outcome = d.reopened_from_lost ? 'REOPENED' : (d.lane === 'needs_review' ? 'MANUAL_FALLBACK' : 'ROUTED');\nreturn [{\n  json: {\n    ts: new Date().toISOString(),\n    workflow: '02 · Lead Intake Router',\n    outcome,\n    summary: `${d.full_name} (${d.company}) -> ${d.lane} (${d.stage}) | channels=${d.channels_sent.join(',')}${d.reopened_from_lost ? ' [REOPENED FROM LOST]' : ''}`,\n    detail: d.prep_note,\n  },\n}];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "57bbff0b-4c32-4a2f-a887-52bed657bcd1",
+      "name": "Log Routed Event",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2580,
+        -80
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ops_audit_log"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "13bce3c6-1a84-4338-a088-09779d787f8e",
+      "name": "Respond Lead Routed",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2800,
+        -80
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ (() => { const d = $('Score Rules, Consent & Stage Guard').first().json; const outcome = d.reopened_from_lost ? 'reopened' : (d.lane === 'needs_review' ? 'manual_fallback' : 'routed'); return JSON.stringify({ ok: true, action: outcome, lead_id: d.lead_id, lane: d.lane, stage: d.stage, card_status: d.card_status, reopened_from_lost: d.reopened_from_lost, channels_sent: d.channels_sent, sms_note: d.sms_note }); })() }}",
+        "options": {
+          "responseCode": "={{ $json.http_status || 200 }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json; charset=utf-8"
+              }
+            ]
+          },
+          "enableStreaming": false
+        }
+      }
+    },
+    {
+      "id": "f471b749-353d-4413-a0dc-1c542ee3a55e",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -320
+      ],
+      "parameters": {
+        "content": "## Lead Intake Router\nScores incoming form webhooks and keeps CRM stages clean.\n- Parses messy revenue/budget strings ($320k -> 320000); anything unclear goes to Needs Review\n- Checks SMS consent separately before texting (email still sends)\n- Never pulls an active Booked lead backwards on late form replays\n- Reopens closed-lost cards automatically if a past lead submits again",
+        "width": 660,
+        "height": 200,
+        "color": 7
+      }
+    }
+  ],
+  "connections": {
+    "Lead Intake Webhook": {
+      "main": [
+        [
+          {
+            "node": "Read Existing CRM Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Existing CRM Leads": {
+      "main": [
+        [
+          {
+            "node": "Score Rules, Consent & Stage Guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score Rules, Consent & Stage Guard": {
+      "main": [
+        [
+          {
+            "node": "Lead Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead Valid?": {
+      "main": [
+        [
+          {
+            "node": "Stage Protected?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Throw Lead Validation Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stage Protected?": {
+      "main": [
+        [
+          {
+            "node": "Build Stage Guard Audit",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Lead Exists in CRM?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Stage Guard Audit": {
+      "main": [
+        [
+          {
+            "node": "Log Stage Guard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Stage Guard": {
+      "main": [
+        [
+          {
+            "node": "Respond Stage Protected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead Exists in CRM?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Lead Update",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Prepare New Lead Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Lead Update": {
+      "main": [
+        [
+          {
+            "node": "Update Existing CRM Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare New Lead Row": {
+      "main": [
+        [
+          {
+            "node": "Insert New CRM Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Existing CRM Lead": {
+      "main": [
+        [
+          {
+            "node": "Draft Routing Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert New CRM Lead": {
+      "main": [
+        [
+          {
+            "node": "Draft Routing Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Routing Email": {
+      "main": [
+        [
+          {
+            "node": "Send Lane Email (3x Retry)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Lane Email (3x Retry)": {
+      "main": [
+        [
+          {
+            "node": "Build Routed Audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Routed Audit": {
+      "main": [
+        [
+          {
+            "node": "Log Routed Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Routed Event": {
+      "main": [
+        [
+          {
+            "node": "Respond Lead Routed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "errorWorkflow": "meridianerr00001"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

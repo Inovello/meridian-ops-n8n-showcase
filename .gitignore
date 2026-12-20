@@ -1,0 +1,7 @@
+# Local runtime state & credentials (never commit)
+.n8n-data/
+build/
+node_modules/
+*.log
+.DS_Store
+Thumbs.db

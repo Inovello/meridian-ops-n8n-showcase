@@ -1,0 +1,339 @@
+{
+  "id": "meridianboard001",
+  "name": "07 · Live Ops Board",
+  "versionId": "f3b1596a-babf-4762-ae54-4cd76b2d25d4",
+  "nodes": [
+    {
+      "id": "8ae9f812-99e8-4db4-a469-430e9e2f08e7",
+      "name": "Ops Board (GET /webhook/ops-board)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "ops-board",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "dbe634e8-fa2a-40c1-af1e-9794236c7515"
+    },
+    {
+      "id": "00c85b10-45ff-474b-a6f8-e1b21e39667f",
+      "name": "Load PM Tasks",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pm_tasks"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "fcfd972a-265c-4a7d-a876-16eb2fec3447",
+      "name": "Load Sale Claims",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        420,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "sale_claims"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "2ab21376-c087-4d19-a950-e525defb5a58",
+      "name": "Load CRM Leads",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        620,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "crm_leads"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "536f320f-55d0-47eb-a951-fad35563dfe0",
+      "name": "Load Call Handoffs",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        820,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "call_handoffs"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "73f5ba07-04fd-4e25-a4b6-3feab815888c",
+      "name": "Load Audit Log",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1020,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ops_audit_log"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "42fbdfc6-2a30-42ff-abce-c1db073c6399",
+      "name": "Load Errors",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1220,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "automation_errors"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "6aaec65e-feff-4a72-a208-d1a8b3d2cdd1",
+      "name": "Render Tick-Sheet Ops Board",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Shared helpers from src/shared.js: CONFIG, esc, boardCss\nconst CONFIG = {\n  baseUrl: 'http://127.0.0.1:5678',\n  inboxUrl: 'http://127.0.0.1:8025',\n  assetsUrl: 'http://127.0.0.1:8027',\n  company: 'Meridian Ops',\n  fromEmail: 'automations@meridianops.example',\n  opsEmail: 'ops-team@meridianops.example',\n  cutoffIso: '2026-10-15T13:00:00Z',\n};\n\nfunction esc(value) {\n  return String(value ?? '').replace(/[&<>\"']/g, (ch) => ({\n    '&': '&amp;',\n    '<': '&lt;',\n    '>': '&gt;',\n    '\"': '&quot;',\n    \"'\": '&#39;',\n  }[ch]));\n}\n\nfunction boardCss() {\n  return `\n@font-face {\n  font-family: 'Archivo';\n  src: url('${CONFIG.assetsUrl}/Archivo-latin.woff2') format('woff2');\n  font-weight: 400 800;\n  font-stretch: 80% 100%;\n}\n:root {\n  --bg: #FFFFFF;\n  --ink: #111111;\n  --muted: #555555;\n  --rule: #D4D4D4;\n  --blue: #1F3FD0;\n  --red: #B91C1C;\n  --green: #15803D;\n}\n* { box-sizing: border-box; }\nbody {\n  margin: 0;\n  background: var(--bg);\n  color: var(--ink);\n  font-family: Archivo, 'Segoe UI', Helvetica, Arial, sans-serif;\n  font-size: 14.5px;\n  line-height: 1.45;\n  -webkit-font-smoothing: antialiased;\n}\n.alertbar {\n  background: #111111;\n  color: #FFFFFF;\n  padding: 12px 24px;\n  font-size: 13.5px;\n  display: flex;\n  justify-content: space-between;\n  align-items: center;\n  gap: 20px;\n}\n.alertbar a { color: #FFFFFF; font-weight: 700; white-space: nowrap; flex-shrink: 0; text-decoration: underline; text-underline-offset: 3px; }\n.wrap { max-width: 1220px; margin: 0 auto; padding: 24px 24px 56px; }\n.topbar {\n  display: flex;\n  justify-content: space-between;\n  align-items: baseline;\n  border-bottom: 3px solid var(--ink);\n  padding-bottom: 12px;\n  margin-bottom: 20px;\n  gap: 16px;\n  flex-wrap: wrap;\n}\n.wordmark { font-size: 24px; font-weight: 800; letter-spacing: -0.025em; margin: 0; }\n.nav { display: flex; gap: 18px; align-items: center; font-size: 13.5px; font-weight: 600; }\n.nav a { color: var(--blue); text-decoration: none; }\n.nav a:hover { text-decoration: underline; }\n.controls-bar {\n  border-bottom: 1px solid var(--ink);\n  padding-bottom: 16px;\n  margin-bottom: 24px;\n}\n.control-group { margin-bottom: 10px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }\n.control-label {\n  font-family: Consolas, 'IBM Plex Mono', monospace;\n  font-size: 12px;\n  font-weight: 700;\n  color: var(--ink);\n  min-width: 148px;\n}\nbutton.btn {\n  background: var(--blue);\n  color: #FFFFFF;\n  border: 1px solid var(--blue);\n  padding: 7px 12px;\n  font-family: inherit;\n  font-size: 13px;\n  font-weight: 700;\n  cursor: pointer;\n  border-radius: 2px;\n}\nbutton.btn.outline {\n  background: #FFFFFF;\n  color: var(--ink);\n  border: 1.5px solid var(--ink);\n}\nbutton.btn.danger {\n  background: #FFFFFF;\n  color: var(--red);\n  border: 1.5px solid var(--red);\n}\nbutton.btn:disabled { opacity: 0.5; cursor: wait; }\n.receipt {\n  margin-top: 10px;\n  padding: 10px 12px;\n  border-left: 3px solid var(--blue);\n  background: #F8FAFC;\n  font-family: Consolas, 'IBM Plex Mono', monospace;\n  font-size: 12.5px;\n  display: none;\n  white-space: pre-wrap;\n}\n.receipt.show { display: block; }\n.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-bottom: 28px; }\n@media (max-width: 960px) { .grid-2 { grid-template-columns: 1fr; } }\nh2 {\n  font-size: 16px;\n  font-weight: 800;\n  margin: 0 0 8px;\n  padding-bottom: 6px;\n  border-bottom: 2px solid var(--ink);\n  display: flex;\n  justify-content: space-between;\n  align-items: baseline;\n}\nh2 .count { font-family: Consolas, 'IBM Plex Mono', monospace; font-size: 13px; color: var(--blue); }\ntable { width: 100%; border-collapse: collapse; margin-bottom: 24px; font-size: 13px; }\nth, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--rule); vertical-align: top; }\nth { font-family: Consolas, 'IBM Plex Mono', monospace; font-size: 11.5px; color: var(--muted); font-weight: 700; white-space: nowrap; }\n.mono { font-family: Consolas, 'IBM Plex Mono', monospace; font-size: 12px; }\n.nowrap { white-space: nowrap; }\n.blue { color: var(--blue); font-weight: 700; }\n.ok { color: var(--green); font-weight: 700; }\n.err { color: var(--red); font-weight: 700; }\n.muted { color: var(--muted); }\n`;\n}\n\n// ---- Node logic ----\n      const tasks = $('Load PM Tasks').all().map((i) => i.json).filter((r) => r && r.task_id).reverse();\n      const claims = $('Load Sale Claims').all().map((i) => i.json).filter((r) => r && r.claim_key).reverse();\n      const leads = $('Load CRM Leads').all().map((i) => i.json).filter((r) => r && r.lead_id).reverse();\n      const calls = $('Load Call Handoffs').all().map((i) => i.json).filter((r) => r && r.call_id).reverse();\n      const logs = $('Load Audit Log').all().map((i) => i.json).filter((r) => r && r.workflow).reverse().slice(0, 15);\n      const errors = $('Load Errors').all().map((i) => i.json).filter((r) => r && r.workflow).reverse();\n\n      const alertBar = errors.length\n        ? `<div class=\"alertbar\">\n            <div><strong>INCIDENT LOGGED (${errors.length}):</strong> ${esc(errors[0].workflow)} failed at step <code>${esc(errors[0].node)}</code> — ${esc(errors[0].message)}</div>\n            <div>${errors[0].execution_url ? `<a href=\"${esc(errors[0].execution_url)}\" target=\"_blank\">Inspect Failed Execution &rarr;</a>` : `<a href=\"${CONFIG.baseUrl}/home/executions\" target=\"_blank\">Open n8n Executions &rarr;</a>`}</div>\n          </div>`\n        : '';\n\n      const outcomeClass = (o) => {\n        if (['PROVISIONED', 'ROUTED', 'BOOKED', 'PAID_BOOKED', 'HANDOFF_SENT'].includes(o)) return 'ok';\n        if (['BLOCKED_DUP', 'REUSED_TASK', 'REOPENED', 'GUARD_SKIP', 'CALL_MOVED', 'SKIPPED'].includes(o)) return 'blue';\n        return 'err';\n      };\n\n      const taskRows = tasks.length\n        ? tasks.map((t) => `<tr>\n            <td class=\"mono blue nowrap\">${esc(t.task_id)}</td>\n            <td><b>${esc(t.account_name)}</b><br><span class=\"muted\">${esc(t.package_tier)} · ${esc(t.channel_name)}</span></td>\n            <td class=\"mono blue nowrap\">${esc(t.installment_count)}× / $${Number(t.total_usd || 0).toLocaleString()}</td>\n            <td>${esc(t.notes).replace(/\\n/g, '<br>')}</td>\n          </tr>`).join('')\n        : '<tr><td colspan=\"4\" class=\"muted\">No onboarding tasks yet.</td></tr>';\n\n      const leadRows = leads.length\n        ? leads.map((l) => `<tr>\n            <td><b>${esc(l.full_name)}</b><br><span class=\"muted\">${esc(l.company)} (${esc(l.lead_id)})</span></td>\n            <td class=\"mono nowrap\">${esc(l.lane)}</td>\n            <td><b>${esc(l.stage)}</b><br><span class=\"muted\">status: ${esc(l.card_status)}${l.paid_buyer ? ' · PAID BUYER' : ''}</span></td>\n            <td class=\"mono nowrap\">${l.sms_consent ? '<span class=\"ok\">SMS OK</span>' : '<span class=\"err\">SMS BLOCKED</span>'}</td>\n            <td>${esc(l.prep_note)}</td>\n          </tr>`).join('')\n        : '<tr><td colspan=\"5\" class=\"muted\">No leads yet.</td></tr>';\n\n      const claimRows = claims.length\n        ? claims.map((c) => `<tr>\n            <td class=\"mono\">${esc(c.claim_key)}</td>\n            <td>${esc(c.account_name)}</td>\n            <td class=\"mono blue nowrap\">${esc(c.task_id)}</td>\n            <td class=\"mono nowrap\">$${Number(c.amount_usd || 0).toLocaleString()}</td>\n          </tr>`).join('')\n        : '<tr><td colspan=\"4\" class=\"muted\">No claim locks yet.</td></tr>';\n\n      const callRows = calls.length\n        ? calls.map((c) => `<tr>\n            <td class=\"mono blue nowrap\">${esc(c.call_id)}</td>\n            <td class=\"nowrap\"><b>${esc(c.account_name)}</b><br><span class=\"muted\">${esc(c.duration_min)}m · ${esc(c.outcome)}</span></td>\n            <td class=\"mono ok nowrap\">${esc(c.redacted_count)} redacted</td>\n            <td>${esc(c.owners_summary)}<br><span class=\"mono muted\" style=\"font-size:11.5px\">${esc(c.transcript_excerpt)}</span></td>\n          </tr>`).join('')\n        : '<tr><td colspan=\"4\" class=\"muted\">No sales call handoffs yet.</td></tr>';\n\n      const logRows = logs.length\n        ? logs.map((l) => `<tr>\n            <td class=\"mono muted nowrap\">${esc(String(l.ts || '').slice(11, 19))}</td>\n            <td class=\"mono nowrap\">${esc(l.workflow)}</td>\n            <td class=\"mono nowrap ${outcomeClass(l.outcome)}\">${esc(l.outcome)}</td>\n            <td>${esc(l.summary)}</td>\n          </tr>`).join('')\n        : '<tr><td colspan=\"4\" class=\"muted\">Fire any real n8n webhook above to see live execution logs.</td></tr>';\n\n      const html = `<!doctype html>\n<html lang=\"en\">\n<head>\n  <meta charset=\"utf-8\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n  <title>Meridian Ops · Live n8n Production Board</title>\n  <style>${boardCss()}</style>\n</head>\n<body>\n  ${alertBar}\n  <div class=\"wrap\">\n    <div class=\"topbar\">\n      <h1 class=\"wordmark\">Meridian Ops · Production n8n Console</h1>\n      <div class=\"nav\">\n        <a href=\"${CONFIG.baseUrl}/home/workflows\" target=\"_blank\">n8n Editor</a>\n        <a href=\"${CONFIG.inboxUrl}\" target=\"_blank\">MailDev Inbox</a>\n        <a href=\"${CONFIG.baseUrl}/home/executions\" target=\"_blank\">n8n Executions</a>\n        <button class=\"btn outline\" onclick=\"resetAll()\">Reset Sample Data</button>\n      </div>\n    </div>\n\n    <div class=\"controls-bar\">\n      <div class=\"control-group\">\n        <span class=\"control-label\">WF 01 · ONBOARDING</span>\n        <button class=\"btn\" onclick=\"fire('/webhook/order-closed', {order_id:'ORD-4012', account_name:'Northstar Supply', contact_email:'ops@northstar.example', package_tier:'Growth Ops', amount_usd:3500, dispo:'Sold'})\">1. Clean Order (ORD-4012)</button>\n        <button class=\"btn outline\" onclick=\"fire('/webhook/order-closed', {order_id:'ORD-4012', account_name:'Northstar Supply', contact_email:'ops@northstar.example', package_tier:'Growth Ops', amount_usd:3500, dispo:'Sold'})\">2. Duplicate Ping (Same ID)</button>\n        <button class=\"btn outline\" onclick=\"fire('/webhook/order-closed', {order_id:'ORD-4013', account_name:'Northstar Supply', contact_email:'ops@northstar.example', package_tier:'Growth Ops', amount_usd:1500, dispo:'Sold'})\">3. 2nd Installment (Reuse Task)</button>\n        <button class=\"btn danger\" onclick=\"fire('/webhook/order-closed', {order_id:'ORD-4019', account_name:'', contact_email:'bad-email', package_tier:'', amount_usd:-50, dispo:'Sold'})\">4. Bad Payload (Trigger Alert)</button>\n      </div>\n      <div class=\"control-group\">\n        <span class=\"control-label\">WF 02/03 · INTAKE</span>\n        <button class=\"btn\" onclick=\"fire('/webhook/lead-intake', {lead_id:'LD-9001', full_name:'Jordan Miller', company:'Northstar Supply', email:'jordan@northstar.example', annual_revenue:'$320k', monthly_budget:'$4k', business_model:'local_service', sms_call_consent:true})\">1. Qualified Lead</button>\n        <button class=\"btn outline\" onclick=\"fire('/webhook/lead-intake', {lead_id:'LD-9002', full_name:'Samira Patel', company:'Apex HVAC', email:'samira@apexhvac.example', annual_revenue:210000, monthly_budget:3000, business_model:'local_service', sms_call_consent:false})\">2. No SMS Consent</button>\n        <button class=\"btn outline\" onclick=\"fire('/webhook/lead-intake', {lead_id:'LD-8801', full_name:'Elena Vance', company:'Summit Mechanical', email:'elena@summitmech.example', annual_revenue:280000, monthly_budget:3500, business_model:'local_service', sms_call_consent:true})\">3. Reopen Lost Card</button>\n        <button class=\"btn outline\" onclick=\"fire('/webhook/booking-event', {lead_id:'LD-9001', event_type:'paid_session_booked', booking_time:'Thu 2:00 PM ET', paid_buyer:true})\">4. Paid Booking (Click 2× Guard)</button>\n        <button class=\"btn outline\" onclick=\"fire('/webhook/booking-event', {lead_id:'LD-9001', event_type:'call_moved', booking_time:'Fri 11:00 AM ET', paid_buyer:true})\">5. Move Call (Silent Cancel)</button>\n      </div>\n      <div class=\"control-group\">\n        <span class=\"control-label\">WF 04/06 · AI &amp; DRILL</span>\n        <button class=\"btn outline\" onclick=\"fire('/webhook/call-transcript', {call_id:'CALL-5501', account_name:'Northstar Supply', outcome:'CLOSED_WON', duration_min:38, package_sold:'Growth Ops', transcript:'Unsigned probe'})\">1. Unsigned Call (401 Block)</button>\n        <button class=\"btn\" onclick=\"fireSignedCall()\">2. Signed Call + Card Redact</button>\n        <button class=\"btn danger\" onclick=\"fire('/webhook/failure-drill', {source:'ops_board'})\">3. Fire Live Failure Drill (503)</button>\n      </div>\n      <div id=\"receipt\" class=\"receipt\"></div>\n    </div>\n\n    <div class=\"grid-2\">\n      <div>\n        <h2>PM Onboarding Tasks <span class=\"count\">${tasks.length}</span></h2>\n        <table>\n          <thead><tr><th>Task ID</th><th>Account / Tier</th><th>Payments</th><th>Notes</th></tr></thead>\n          <tbody>${taskRows}</tbody>\n        </table>\n      </div>\n      <div>\n        <h2>Idempotency Lock Table (sale_claims) <span class=\"count\">${claims.length}</span></h2>\n        <table>\n          <thead><tr><th>Claim Key</th><th>Account</th><th>Task ID</th><th>Amount</th></tr></thead>\n          <tbody>${claimRows}</tbody>\n        </table>\n      </div>\n    </div>\n\n    <h2>Stateful CRM Lead Pipeline <span class=\"count\">${leads.length}</span></h2>\n    <table>\n      <thead><tr><th>Lead</th><th>Lane</th><th>Stage / Status</th><th>TCPA SMS</th><th>Routing &amp; Guard Note</th></tr></thead>\n      <tbody>${leadRows}</tbody>\n    </table>\n\n    <div class=\"grid-2\">\n      <div>\n        <h2>Live Audit Stream <span class=\"count\">${logs.length}</span></h2>\n        <table>\n          <thead><tr><th>UTC</th><th>Workflow</th><th>Outcome</th><th>Summary</th></tr></thead>\n          <tbody>${logRows}</tbody>\n        </table>\n      </div>\n      <div>\n        <h2>Redacted Sales Call Handoffs <span class=\"count\">${calls.length}</span></h2>\n        <table>\n          <thead><tr><th>Call ID</th><th>Account</th><th>PII</th><th>Timestamped Owners</th></tr></thead>\n          <tbody>${callRows}</tbody>\n        </table>\n      </div>\n    </div>\n  </div>\n\n  <script>\n    const DEMO_SIGNED_CALL_BODY = {\"call_id\":\"CALL-5501\",\"account_name\":\"Northstar Supply\",\"outcome\":\"CLOSED_WON\",\"duration_min\":38,\"package_sold\":\"Growth Ops\",\"transcript\":\"[02:15] Confirmed Growth Ops kickoff and admin access. [09:40] Client read card 4532 8910 2234 9912, My CVV is 441, routing number 021000021. [14:20] Rep promised a 90-day ads audit. [19:05] Rep mentioned building custom landing pages. [24:30] Need to map existing CRM webhooks and cut over from Zapier.\"};\n    const DEMO_SIGNED_CALL_SIG = 'b39ab25260ff849aef07f95e5633b9ce1769b8df75bb4aacea458e0a70819972';\n    function fireSignedCall() {\n      return fire('/webhook/call-transcript', DEMO_SIGNED_CALL_BODY, { 'X-Webhook-Signature': DEMO_SIGNED_CALL_SIG });\n    }\n    (function restoreReceipt() {\n      try {\n        const last = sessionStorage.getItem('meridian_last_receipt');\n        if (last) {\n          const box = document.getElementById('receipt');\n          box.classList.add('show');\n          box.textContent = last;\n        }\n      } catch (_) {}\n    })();\n\n    async function fire(path, body, extraHeaders) {\n      const box = document.getElementById('receipt');\n      box.classList.add('show');\n      box.textContent = 'POST ' + path + ' -> executing live n8n workflow...';\n      try {\n        const res = await fetch('${CONFIG.baseUrl}' + path, {\n          method: 'POST',\n          headers: Object.assign({'Content-Type': 'application/json'}, extraHeaders || {}),\n          body: JSON.stringify(body),\n        });\n        const text = await res.text();\n        const msg = 'POST ' + path + ' -> HTTP ' + res.status + ' · ' + text;\n        box.textContent = msg;\n        try { sessionStorage.setItem('meridian_last_receipt', msg); } catch (_) {}\n        const waitMs = (path.includes('failure-drill') || res.status >= 500) ? 1300 : 500;\n        setTimeout(() => window.location.reload(), waitMs);\n      } catch (err) {\n        box.textContent = 'Request failed: ' + err.message;\n      }\n    }\n    async function resetAll() {\n      const box = document.getElementById('receipt');\n      box.classList.add('show');\n      box.textContent = 'Resetting all 6 n8n Data Tables + MailDev inbox...';\n      try { sessionStorage.removeItem('meridian_last_receipt'); } catch (_) {}\n      await fetch('${CONFIG.baseUrl}/webhook/meridian-reset');\n      window.location.reload();\n    }\n  </script>\n</body>\n</html>`;\n      return [{ json: { html } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "61b815fb-5587-4a19-ae51-98ca2ec56328",
+      "name": "Serve Ops Board HTML",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1680,
+        0
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              }
+            ]
+          },
+          "enableStreaming": false
+        }
+      }
+    },
+    {
+      "id": "384f0468-c31c-45a3-aedb-4942ae5a6e4b",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -220
+      ],
+      "parameters": {
+        "content": "## 07 · Live Ops Board\nServed directly by n8n from all 6 real Data Tables. Every button calls a real local n8n webhook and refreshes live.",
+        "width": 480,
+        "height": 140,
+        "color": 7
+      }
+    }
+  ],
+  "connections": {
+    "Ops Board (GET /webhook/ops-board)": {
+      "main": [
+        [
+          {
+            "node": "Load PM Tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load PM Tasks": {
+      "main": [
+        [
+          {
+            "node": "Load Sale Claims",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Sale Claims": {
+      "main": [
+        [
+          {
+            "node": "Load CRM Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load CRM Leads": {
+      "main": [
+        [
+          {
+            "node": "Load Call Handoffs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Call Handoffs": {
+      "main": [
+        [
+          {
+            "node": "Load Audit Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Audit Log": {
+      "main": [
+        [
+          {
+            "node": "Load Errors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Errors": {
+      "main": [
+        [
+          {
+            "node": "Render Tick-Sheet Ops Board",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render Tick-Sheet Ops Board": {
+      "main": [
+        [
+          {
+            "node": "Serve Ops Board HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": true,
+    "errorWorkflow": "meridianerr00001"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

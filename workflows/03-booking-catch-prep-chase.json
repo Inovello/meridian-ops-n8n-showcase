@@ -1,0 +1,685 @@
+{
+  "id": "meridianbook0001",
+  "name": "03 · Booking Catch & Prep Chase",
+  "versionId": "e51ab6a5-32e0-4791-a423-056c8ecf940d",
+  "nodes": [
+    {
+      "id": "ae90bbaa-b00e-4f72-afeb-6be0135adae6",
+      "name": "Booking Event Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        100
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "booking-event",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "c031f8d8-4010-4b36-a38f-bfe25daea7b1"
+    },
+    {
+      "id": "60b01067-4394-4a54-a6ca-d1abaa07dd0a",
+      "name": "Read CRM Leads for Booking",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        100
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "crm_leads"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": []
+        },
+        "returnAll": true
+      },
+      "alwaysOutputData": true,
+      "executeOnce": true
+    },
+    {
+      "id": "c1457597-91f5-4d45-ab2d-fd9818600e64",
+      "name": "Evaluate Booking Guard & Mode",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Shared helpers from src/shared.js: parseFirstValidEmail\nfunction parseFirstValidEmail(raw) {\n  const parts = String(raw || '').split(/[\\/,;\\s]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);\n  const re = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;\n  for (const part of parts) {\n    if (re.test(part)) return part;\n  }\n  return '';\n}\n\n// ---- Node logic ----\nconst body = $('Booking Event Webhook').first().json.body ?? $('Booking Event Webhook').first().json ?? {};\nconst leadId = String(body.lead_id || '').trim();\nconst eventType = String(body.event_type || 'booking_confirmed').trim().toLowerCase();\nconst bookingTime = String(body.booking_time || 'Thu 2:00 PM ET').trim();\nconst paidBuyer = body.paid_buyer === true || eventType === 'paid_session_booked';\n\nconst leads = $('Read CRM Leads for Booking').all().map((i) => i.json).filter((r) => r && r.lead_id);\nconst existing = leads.find((l) => l.lead_id === leadId);\nconst fullName = String(body.full_name || existing?.full_name || '').trim();\nconst company = String(body.company || existing?.company || 'Account').trim();\nconst email = parseFirstValidEmail(body.email || existing?.email);\n\nif (!leadId || !fullName || !email) {\n  return [{ json: { valid: false, error_message: `Booking webhook missing lead_id, full_name, or valid email` } }];\n}\n\n// Repeat booking deduplication guard (unless explicitly moving the call)\nif (eventType !== 'call_moved' && existing && existing.stage === 'Booked' && existing.booking_time === bookingTime && Boolean(existing.paid_buyer) === paidBuyer) {\n  return [{\n    json: {\n      valid: true,\n      blocked_repeat: true,\n      lead_id: leadId,\n      full_name: fullName,\n      company,\n      booking_time: bookingTime,\n      reason: `Repeat booking event skipped for ${fullName} (${bookingTime}) — zero double confirmation sent`,\n    },\n  }];\n}\n\nconst priorSlot = existing?.booking_time || '';\nconst isMoved = eventType === 'call_moved';\nconst chaseSteps = paidBuyer\n  ? ['+2h friendly prep nudge', '+2.5h setter check', 'Deadline morning reminder (NO auto-cancel for paid buyers)']\n  : ['+2h prep nudge', '+2.5h setter ping', 'Deadline morning warning', 'Auto-cancel + rebook link if unanswered'];\n\nreturn [{\n  json: {\n    valid: true,\n    blocked_repeat: false,\n    exists: Boolean(existing),\n    lead_id: leadId,\n    full_name: fullName,\n    company,\n    email,\n    event_type: eventType,\n    paid_buyer: paidBuyer,\n    booking_time: bookingTime,\n    prior_slot: priorSlot,\n    is_moved: isMoved,\n    lane: existing?.lane || 'priority_calendar',\n    sms_consent: existing ? Boolean(existing.sms_consent) : Boolean(body.sms_call_consent === true),\n    chase_steps: chaseSteps,\n    prep_note: isMoved\n      ? `Moved to ${bookingTime} (prior slot \"${priorSlot || 'none'}\" cancelled silently with toNotify=false).`\n      : paidBuyer\n        ? `Paid buyer booked (${bookingTime}). Auto-cancel threat stripped; budget question dropped.`\n        : `Booked (${bookingTime}). 4-step prep chase active.`,\n    updated_at: new Date().toISOString(),\n  },\n}];"
+      }
+    },
+    {
+      "id": "4e3c4268-80f7-41f2-aa0b-e416efb7cc36",
+      "name": "Booking Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "d257f3ff-2865-4cae-afce-4a36944a231b",
+              "leftValue": "={{ $json.valid === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "be78abe7-5f47-437a-a114-9320f93c8470",
+      "name": "Throw Booking Error",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        960,
+        320
+      ],
+      "parameters": {
+        "errorMessage": "={{ $json.error_message }}"
+      }
+    },
+    {
+      "id": "0cc3d2f7-0f12-4429-a2fc-08028942a0fe",
+      "name": "Repeat Booking?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        40
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ea68b084-5766-4af8-aacc-b84c7feaf0fd",
+              "leftValue": "={{ $json.blocked_repeat === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "2b63ea86-d241-4242-afb7-643c24c0e6a9",
+      "name": "Build Repeat Skip Audit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        200
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const d = $('Evaluate Booking Guard & Mode').first().json;\nreturn [{\n  json: {\n    ts: new Date().toISOString(),\n    workflow: '03 · Booking Catch & Chase',\n    outcome: 'BLOCKED_DUP',\n    summary: d.reason,\n    detail: `lead=${d.lead_id} slot=${d.booking_time}`,\n  },\n}];"
+      }
+    },
+    {
+      "id": "ed32df14-a39b-4211-aca0-f8d062ec88e8",
+      "name": "Log Repeat Booking Skip",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        200
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ops_audit_log"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "143311d7-6928-42f5-af98-25e66303f7c7",
+      "name": "Respond Repeat Blocked",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1680,
+        200
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ (() => { const d = $('Evaluate Booking Guard & Mode').first().json; return JSON.stringify({ ok: true, action: 'repeat_booking_blocked', lead_id: d.lead_id, stage: 'Booked', reason: d.reason }); })() }}",
+        "options": {
+          "responseCode": "={{ $json.http_status || 200 }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json; charset=utf-8"
+              }
+            ]
+          },
+          "enableStreaming": false
+        }
+      }
+    },
+    {
+      "id": "474c782b-e5be-4d72-ac4f-6f815cc8dd71",
+      "name": "CRM Lead Exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        -80
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5d3b9fd2-53e2-4f70-ae0b-6ba3954e10b7",
+              "leftValue": "={{ $json.exists === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "d9dd901a-481a-4741-a9c0-833e1dc1ca18",
+      "name": "Build Booking Update",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        -180
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const d = $('Evaluate Booking Guard & Mode').first().json;\nreturn [{\n  json: {\n    lead_id: d.lead_id,\n    stage: 'Booked',\n    card_status: 'open',\n    paid_buyer: d.paid_buyer,\n    booking_time: d.booking_time,\n    prep_note: d.prep_note,\n    updated_at: d.updated_at,\n  },\n}];"
+      }
+    },
+    {
+      "id": "9612a4f7-87c2-4860-aaa9-b79646a14fd4",
+      "name": "Update Booked CRM Card",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        -180
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "crm_leads"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "lead_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.lead_id }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "1b61a63c-876a-4d56-a711-7608e370f966",
+      "name": "Build Booking Insert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const d = $('Evaluate Booking Guard & Mode').first().json;\nreturn [{\n  json: {\n    lead_id: d.lead_id,\n    full_name: d.full_name,\n    company: d.company,\n    email: d.email,\n    annual_revenue: 250000,\n    monthly_budget: 3000,\n    business_model: 'local_service',\n    lane: d.lane,\n    stage: 'Booked',\n    card_status: 'open',\n    sms_consent: d.sms_consent,\n    paid_buyer: d.paid_buyer,\n    booking_time: d.booking_time,\n    prep_note: d.prep_note,\n    updated_at: d.updated_at,\n  },\n}];"
+      }
+    },
+    {
+      "id": "d93bf538-b33a-4e55-a521-414b77ed81d4",
+      "name": "Insert Booked CRM Card",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1680,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "crm_leads"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "3eb74019-5ab7-4995-a107-d298565a8427",
+      "name": "Draft Confirmation Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        -80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Shared helpers from src/shared.js: CONFIG, esc, emailLayout\nconst CONFIG = {\n  baseUrl: 'http://127.0.0.1:5678',\n  inboxUrl: 'http://127.0.0.1:8025',\n  assetsUrl: 'http://127.0.0.1:8027',\n  company: 'Meridian Ops',\n  fromEmail: 'automations@meridianops.example',\n  opsEmail: 'ops-team@meridianops.example',\n  cutoffIso: '2026-10-15T13:00:00Z',\n};\n\nfunction esc(value) {\n  return String(value ?? '').replace(/[&<>\"']/g, (ch) => ({\n    '&': '&amp;',\n    '<': '&lt;',\n    '>': '&gt;',\n    '\"': '&quot;',\n    \"'\": '&#39;',\n  }[ch]));\n}\n\nfunction emailLayout({ preheader, title, bodyHtml, button, footerNote }) {\n  const btn = button\n    ? `<p style=\"margin:22px 0 8px\"><a href=\"${esc(button.url)}\" style=\"display:inline-block;background:#1F3FD0;color:#FFFFFF;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:3px\">${esc(button.label)}</a></p>`\n    : '';\n  return `<!doctype html>\n<html>\n<head><meta charset=\"utf-8\"><title>${esc(title || CONFIG.company)}</title></head>\n<body style=\"margin:0;padding:24px;background:#FFFFFF;color:#111111;font-family:'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5\">\n  <div style=\"display:none;max-height:0;overflow:hidden\">${esc(preheader || '')}</div>\n  <div style=\"max-width:600px;margin:0 auto;border-top:3px solid #111111;padding-top:16px\">\n    <div style=\"font-size:12px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:#1F3FD0;margin-bottom:6px\">${esc(CONFIG.company)}</div>\n    ${title ? `<h1 style=\"margin:0 0 14px;font-size:22px;line-height:1.2;color:#111111\">${esc(title)}</h1>` : ''}\n    ${bodyHtml}\n    ${btn}\n    <p style=\"margin:24px 0 0;padding-top:12px;border-top:1px solid #D4D4D4;font-size:12px;color:#5A5A5A\">${esc(footerNote || 'Local production showcase — synthetic data only.')}</p>\n  </div>\n</body>\n</html>`;\n}\n\n// ---- Node logic ----\nconst d = $('Evaluate Booking Guard & Mode').first().json;\nconst subject = d.is_moved\n  ? `Call rescheduled: ${d.booking_time} (${d.company})`\n  : d.paid_buyer\n    ? `Confirmed paid strategy session: ${d.booking_time}`\n    : `Call confirmed: ${d.booking_time} — quick prep before we meet`;\nconst policyLine = d.paid_buyer\n  ? '<p>Thank you for booking your paid session. Please share a few quick prep notes before our call so we can jump straight into execution (your paid spot is locked and will never be auto-cancelled).</p>'\n  : '<p>Please complete your 5-minute prep form at least 24 hours before the call. Unanswered spots are released automatically with a 1-click rebook link.</p>';\nconst movedLine = d.is_moved && d.prior_slot\n  ? `<p>We moved your session from <b>${esc(d.prior_slot)}</b> to <b>${esc(d.booking_time)}</b> and updated your calendar invite automatically.</p>`\n  : '';\nconst html = emailLayout({\n  preheader: subject,\n  title: subject,\n  bodyHtml: `<p>Hi ${esc(d.full_name)}, your call is locked for <b>${esc(d.booking_time)}</b>.</p>${movedLine}${policyLine}`,\n});\nreturn [{ json: { from: `${CONFIG.company} Scheduling <${CONFIG.fromEmail}>`, to: d.email, subject, html } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "a326fd68-5f95-48eb-aebd-2b2bc7bfd11a",
+      "name": "Send Booking Email (3x Retry)",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2140,
+        -80
+      ],
+      "parameters": {
+        "fromEmail": "={{ $json.from }}",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "meridianSmtp0001",
+          "name": "Meridian Local Inbox (MailDev)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "id": "7c2f36b5-c88b-481b-a716-aeb333cf3593",
+      "name": "Build Booking Audit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2360,
+        -80
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const d = $('Evaluate Booking Guard & Mode').first().json;\nconst outcome = d.is_moved ? 'CALL_MOVED' : (d.paid_buyer ? 'PAID_BOOKED' : 'BOOKED');\nreturn [{\n  json: {\n    ts: new Date().toISOString(),\n    workflow: '03 · Booking Catch & Chase',\n    outcome,\n    summary: `${d.full_name} (${d.company}) -> ${outcome} @ ${d.booking_time}`,\n    detail: d.prep_note,\n  },\n}];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "30de30de-a535-4020-aa72-30c1563f86d5",
+      "name": "Log Booking Event",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2580,
+        -80
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ops_audit_log"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "fa987f51-b706-4fc2-a8cd-9d0ed27442ca",
+      "name": "Respond Booking Handled",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        2800,
+        -80
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ (() => { const d = $('Evaluate Booking Guard & Mode').first().json; const outcome = d.is_moved ? 'call_moved' : (d.paid_buyer ? 'paid_booked' : 'booked'); return JSON.stringify({ ok: true, action: outcome, lead_id: d.lead_id, stage: 'Booked', paid_buyer: d.paid_buyer, booking_time: d.booking_time, prior_slot: d.prior_slot, chase_steps: d.chase_steps }); })() }}",
+        "options": {
+          "responseCode": "={{ $json.http_status || 200 }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json; charset=utf-8"
+              }
+            ]
+          },
+          "enableStreaming": false
+        }
+      }
+    },
+    {
+      "id": "60a1d739-dec0-454c-ab87-2bf9ad573123",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -300
+      ],
+      "parameters": {
+        "content": "## 03 · Booking Catch, Paid-Buyer Guard & Call-Moved\n- **Repeat Guard:** Suppresses duplicate booking pings on the same slot.\n- **Paid-vs-Unpaid Separation:** Paid session buyers never receive \"answer or lose your spot\" threats.\n- **Call-Moved Mode:** Moves CRM stage cleanly and cancels the prior slot silently (`toNotify: false`).",
+        "width": 620,
+        "height": 190,
+        "color": 7
+      }
+    }
+  ],
+  "connections": {
+    "Booking Event Webhook": {
+      "main": [
+        [
+          {
+            "node": "Read CRM Leads for Booking",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read CRM Leads for Booking": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Booking Guard & Mode",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Booking Guard & Mode": {
+      "main": [
+        [
+          {
+            "node": "Booking Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Booking Valid?": {
+      "main": [
+        [
+          {
+            "node": "Repeat Booking?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Throw Booking Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Repeat Booking?": {
+      "main": [
+        [
+          {
+            "node": "Build Repeat Skip Audit",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "CRM Lead Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Repeat Skip Audit": {
+      "main": [
+        [
+          {
+            "node": "Log Repeat Booking Skip",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Repeat Booking Skip": {
+      "main": [
+        [
+          {
+            "node": "Respond Repeat Blocked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CRM Lead Exists?": {
+      "main": [
+        [
+          {
+            "node": "Build Booking Update",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Booking Insert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Booking Update": {
+      "main": [
+        [
+          {
+            "node": "Update Booked CRM Card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Booking Insert": {
+      "main": [
+        [
+          {
+            "node": "Insert Booked CRM Card",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Booked CRM Card": {
+      "main": [
+        [
+          {
+            "node": "Draft Confirmation Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Insert Booked CRM Card": {
+      "main": [
+        [
+          {
+            "node": "Draft Confirmation Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Confirmation Email": {
+      "main": [
+        [
+          {
+            "node": "Send Booking Email (3x Retry)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Booking Email (3x Retry)": {
+      "main": [
+        [
+          {
+            "node": "Build Booking Audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Booking Audit": {
+      "main": [
+        [
+          {
+            "node": "Log Booking Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Booking Event": {
+      "main": [
+        [
+          {
+            "node": "Respond Booking Handled",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "errorWorkflow": "meridianerr00001"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

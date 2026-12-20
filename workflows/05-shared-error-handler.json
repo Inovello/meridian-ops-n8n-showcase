@@ -1,0 +1,351 @@
+{
+  "id": "meridianerr00001",
+  "name": "05 · Shared Error Handler",
+  "versionId": "075a17ab-8cb3-453d-a4c3-7bb56331e5e4",
+  "nodes": [
+    {
+      "id": "dc5f5797-0692-497a-a28d-a5dec657fbd6",
+      "name": "Workflow Failed Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "6687fd87-154c-43ab-a080-a85aaf35a0b8",
+      "name": "Ensure automation_errors",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "automation_errors",
+        "columns": {
+          "column": [
+            {
+              "name": "workflow",
+              "type": "string"
+            },
+            {
+              "name": "node",
+              "type": "string"
+            },
+            {
+              "name": "message",
+              "type": "string"
+            },
+            {
+              "name": "execution_id",
+              "type": "string"
+            },
+            {
+              "name": "execution_url",
+              "type": "string"
+            },
+            {
+              "name": "suppressed",
+              "type": "boolean"
+            },
+            {
+              "name": "happened_at",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "a7451278-ec47-4b0a-a59f-9a37c56dfda6",
+      "name": "Extract Failure Context",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "1c437664-a0b2-4aac-a9be-26067f56ce27",
+              "name": "workflow",
+              "value": "={{ $('Workflow Failed Trigger').first().json.workflow?.name || 'Unknown workflow' }}",
+              "type": "string"
+            },
+            {
+              "id": "220fbad2-91c0-44f5-a72e-067c84737de6",
+              "name": "node",
+              "value": "={{ $('Workflow Failed Trigger').first().json.execution?.lastNodeExecuted || 'trigger' }}",
+              "type": "string"
+            },
+            {
+              "id": "cdb90710-fb69-4f26-a1c6-4813f063d03a",
+              "name": "message",
+              "value": "={{ $('Workflow Failed Trigger').first().json.execution?.error?.message || $('Workflow Failed Trigger').first().json.trigger?.error?.message || 'Unknown error' }}",
+              "type": "string"
+            },
+            {
+              "id": "34797403-860b-4797-adf6-e6c587d54c53",
+              "name": "execution_id",
+              "value": "={{ String($('Workflow Failed Trigger').first().json.execution?.id || '') }}",
+              "type": "string"
+            },
+            {
+              "id": "e3e7718d-b9b2-4f7f-a87a-82911f708716",
+              "name": "execution_url",
+              "value": "={{ $('Workflow Failed Trigger').first().json.execution?.url || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "4823ab55-4da1-402c-a0b6-13e43879c8d6",
+              "name": "happened_at",
+              "value": "={{ $now.toUTC().toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "10c71e75-97f6-48f0-acdd-51f5fc31d27f",
+      "name": "Evaluate Alert Debounce",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const f = $('Extract Failure Context').first().json;\n// Production pattern: failures inside an execution alert immediately;\n// transient 503 polling trigger blips can be held until streak exceeds 5 min.\nconst isTriggerBlip = f.node === 'trigger' && /503|service unavailable|ECONNRESET/i.test(f.message);\nreturn [{ json: { ...f, suppressed: isTriggerBlip } }];"
+      }
+    },
+    {
+      "id": "19dc5536-616e-4ddd-a81a-364e8291581e",
+      "name": "Log Failure Row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "automation_errors"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e34a5a73-7534-4ff2-ab12-c01404ff6e8f",
+      "name": "Alert Immediately?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "3eacb1ac-abb5-4225-a15f-7cf66b091d54",
+              "leftValue": "={{ $json.suppressed !== true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      }
+    },
+    {
+      "id": "9d5240b9-2ebe-4170-a34d-3fdbcc67507e",
+      "name": "Draft Incident Alert Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        -60
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Shared helpers from src/shared.js: CONFIG, esc, emailLayout\nconst CONFIG = {\n  baseUrl: 'http://127.0.0.1:5678',\n  inboxUrl: 'http://127.0.0.1:8025',\n  assetsUrl: 'http://127.0.0.1:8027',\n  company: 'Meridian Ops',\n  fromEmail: 'automations@meridianops.example',\n  opsEmail: 'ops-team@meridianops.example',\n  cutoffIso: '2026-10-15T13:00:00Z',\n};\n\nfunction esc(value) {\n  return String(value ?? '').replace(/[&<>\"']/g, (ch) => ({\n    '&': '&amp;',\n    '<': '&lt;',\n    '>': '&gt;',\n    '\"': '&quot;',\n    \"'\": '&#39;',\n  }[ch]));\n}\n\nfunction emailLayout({ preheader, title, bodyHtml, button, footerNote }) {\n  const btn = button\n    ? `<p style=\"margin:22px 0 8px\"><a href=\"${esc(button.url)}\" style=\"display:inline-block;background:#1F3FD0;color:#FFFFFF;text-decoration:none;font-weight:700;padding:12px 20px;border-radius:3px\">${esc(button.label)}</a></p>`\n    : '';\n  return `<!doctype html>\n<html>\n<head><meta charset=\"utf-8\"><title>${esc(title || CONFIG.company)}</title></head>\n<body style=\"margin:0;padding:24px;background:#FFFFFF;color:#111111;font-family:'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;line-height:1.5\">\n  <div style=\"display:none;max-height:0;overflow:hidden\">${esc(preheader || '')}</div>\n  <div style=\"max-width:600px;margin:0 auto;border-top:3px solid #111111;padding-top:16px\">\n    <div style=\"font-size:12px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;color:#1F3FD0;margin-bottom:6px\">${esc(CONFIG.company)}</div>\n    ${title ? `<h1 style=\"margin:0 0 14px;font-size:22px;line-height:1.2;color:#111111\">${esc(title)}</h1>` : ''}\n    ${bodyHtml}\n    ${btn}\n    <p style=\"margin:24px 0 0;padding-top:12px;border-top:1px solid #D4D4D4;font-size:12px;color:#5A5A5A\">${esc(footerNote || 'Local production showcase — synthetic data only.')}</p>\n  </div>\n</body>\n</html>`;\n}\n\n// ---- Node logic ----\nconst f = $('Evaluate Alert Debounce').first().json;\nconst html = emailLayout({\n  preheader: `${f.workflow} failed at ${f.node}`,\n  title: `Automation Incident: ${f.workflow}`,\n  bodyHtml: `<p><b>Failing Step:</b> ${esc(f.node)}<br><b>Error:</b> ${esc(f.message)}<br><b>Execution ID:</b> ${esc(f.execution_id || 'N/A')}</p>\n    <p>External API and SMTP calls retry 3× before failing, so this alert is actionable rather than a transient blip.</p>`,\n  button: f.execution_url ? { label: 'Inspect Failed Execution in n8n', url: f.execution_url } : { label: 'Open Live Ops Board', url: `${CONFIG.baseUrl}/webhook/ops-board` },\n  footerNote: 'Automated production incident alert (Meridian Ops Shared Error Handler).',\n});\nreturn [{ json: { from: `${CONFIG.company} Alerts <${CONFIG.fromEmail}>`, to: CONFIG.opsEmail, subject: `Automation failed: ${f.workflow} [${f.node}]`, html } }];"
+      }
+    },
+    {
+      "id": "cd5fb262-3c00-4b9c-aa24-9e11141a9f28",
+      "name": "Email Incident Alert",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1540,
+        -60
+      ],
+      "parameters": {
+        "fromEmail": "={{ $json.from }}",
+        "toEmail": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "smtp": {
+          "id": "meridianSmtp0001",
+          "name": "Meridian Local Inbox (MailDev)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "075691f9-84f3-46c2-a5be-e5b39e67df6b",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -280
+      ],
+      "parameters": {
+        "content": "## 05 · Shared Error Handler\nAttached via `settings.errorWorkflow` to every workflow in this workspace.\n1. Captures exact workflow, failing node, error message, and execution link.\n2. Debounces noisy polling trigger blips while alerting immediately on in-run failures.\n3. Writes to `automation_errors` (flashing the live black incident bar on the Ops Board) and emails ops.",
+        "width": 600,
+        "height": 200,
+        "color": 7
+      }
+    }
+  ],
+  "connections": {
+    "Workflow Failed Trigger": {
+      "main": [
+        [
+          {
+            "node": "Ensure automation_errors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure automation_errors": {
+      "main": [
+        [
+          {
+            "node": "Extract Failure Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Failure Context": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Alert Debounce",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Alert Debounce": {
+      "main": [
+        [
+          {
+            "node": "Log Failure Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Failure Row": {
+      "main": [
+        [
+          {
+            "node": "Alert Immediately?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Immediately?": {
+      "main": [
+        [
+          {
+            "node": "Draft Incident Alert Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Draft Incident Alert Email": {
+      "main": [
+        [
+          {
+            "node": "Email Incident Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

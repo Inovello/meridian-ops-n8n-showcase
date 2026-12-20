@@ -1,0 +1,975 @@
+{
+  "id": "meridianreset001",
+  "name": "00 · Reset & Seed Sample Data",
+  "versionId": "a1a4bc1e-4c23-4c9e-aefc-5647894caabc",
+  "nodes": [
+    {
+      "id": "bba032d3-aad0-4bbf-a271-6c8c5905e463",
+      "name": "Run Reset (Manual)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "e0ad06f2-e33f-4dab-a91e-3f9efad824bd",
+      "name": "Reset Webhook (GET)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        180
+      ],
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "meridian-reset",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "4d8025b2-d259-47fc-ac31-56015bd9de2b"
+    },
+    {
+      "id": "2473fb85-bd98-432c-a0fb-8ba5b604f40d",
+      "name": "Ensure sale_claims",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        240,
+        90
+      ],
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "sale_claims",
+        "columns": {
+          "column": [
+            {
+              "name": "claim_key",
+              "type": "string"
+            },
+            {
+              "name": "order_id",
+              "type": "string"
+            },
+            {
+              "name": "account_name",
+              "type": "string"
+            },
+            {
+              "name": "package_tier",
+              "type": "string"
+            },
+            {
+              "name": "task_id",
+              "type": "string"
+            },
+            {
+              "name": "channel_name",
+              "type": "string"
+            },
+            {
+              "name": "amount_usd",
+              "type": "number"
+            },
+            {
+              "name": "created_at",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "449bc10a-9f3a-4a4b-a74e-f27b627cd756",
+      "name": "Ensure pm_tasks",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        90
+      ],
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "pm_tasks",
+        "columns": {
+          "column": [
+            {
+              "name": "task_id",
+              "type": "string"
+            },
+            {
+              "name": "account_name",
+              "type": "string"
+            },
+            {
+              "name": "package_tier",
+              "type": "string"
+            },
+            {
+              "name": "channel_name",
+              "type": "string"
+            },
+            {
+              "name": "status",
+              "type": "string"
+            },
+            {
+              "name": "installment_count",
+              "type": "number"
+            },
+            {
+              "name": "total_usd",
+              "type": "number"
+            },
+            {
+              "name": "notes",
+              "type": "string"
+            },
+            {
+              "name": "created_at",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "45895540-5f04-4a67-a2f6-204fc54258f7",
+      "name": "Ensure crm_leads",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        640,
+        90
+      ],
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "crm_leads",
+        "columns": {
+          "column": [
+            {
+              "name": "lead_id",
+              "type": "string"
+            },
+            {
+              "name": "full_name",
+              "type": "string"
+            },
+            {
+              "name": "company",
+              "type": "string"
+            },
+            {
+              "name": "email",
+              "type": "string"
+            },
+            {
+              "name": "annual_revenue",
+              "type": "number"
+            },
+            {
+              "name": "monthly_budget",
+              "type": "number"
+            },
+            {
+              "name": "business_model",
+              "type": "string"
+            },
+            {
+              "name": "lane",
+              "type": "string"
+            },
+            {
+              "name": "stage",
+              "type": "string"
+            },
+            {
+              "name": "card_status",
+              "type": "string"
+            },
+            {
+              "name": "sms_consent",
+              "type": "boolean"
+            },
+            {
+              "name": "paid_buyer",
+              "type": "boolean"
+            },
+            {
+              "name": "booking_time",
+              "type": "string"
+            },
+            {
+              "name": "prep_note",
+              "type": "string"
+            },
+            {
+              "name": "updated_at",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "f6cb4070-e55a-4d09-af7c-b46602b9fe91",
+      "name": "Ensure call_handoffs",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        840,
+        90
+      ],
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "call_handoffs",
+        "columns": {
+          "column": [
+            {
+              "name": "call_id",
+              "type": "string"
+            },
+            {
+              "name": "account_name",
+              "type": "string"
+            },
+            {
+              "name": "outcome",
+              "type": "string"
+            },
+            {
+              "name": "duration_min",
+              "type": "number"
+            },
+            {
+              "name": "redacted_count",
+              "type": "number"
+            },
+            {
+              "name": "owners_summary",
+              "type": "string"
+            },
+            {
+              "name": "transcript_excerpt",
+              "type": "string"
+            },
+            {
+              "name": "recorded_at",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "1a331106-f4dd-48e8-a141-6a09fa44d7ae",
+      "name": "Ensure ops_audit_log",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1040,
+        90
+      ],
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "ops_audit_log",
+        "columns": {
+          "column": [
+            {
+              "name": "ts",
+              "type": "string"
+            },
+            {
+              "name": "workflow",
+              "type": "string"
+            },
+            {
+              "name": "outcome",
+              "type": "string"
+            },
+            {
+              "name": "summary",
+              "type": "string"
+            },
+            {
+              "name": "detail",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "832f21f4-7f62-4ab3-a67b-f842469eb649",
+      "name": "Ensure automation_errors",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1240,
+        90
+      ],
+      "parameters": {
+        "resource": "table",
+        "operation": "create",
+        "tableName": "automation_errors",
+        "columns": {
+          "column": [
+            {
+              "name": "workflow",
+              "type": "string"
+            },
+            {
+              "name": "node",
+              "type": "string"
+            },
+            {
+              "name": "message",
+              "type": "string"
+            },
+            {
+              "name": "execution_id",
+              "type": "string"
+            },
+            {
+              "name": "execution_url",
+              "type": "string"
+            },
+            {
+              "name": "suppressed",
+              "type": "boolean"
+            },
+            {
+              "name": "happened_at",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {
+          "createIfNotExists": true
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "eccdb605-30cf-480c-af59-5999764182af",
+      "name": "Clear sale_claims",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1440,
+        90
+      ],
+      "parameters": {
+        "resource": "table",
+        "operation": "clear",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "sale_claims"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "8e75f53f-5074-4e0a-a788-1d4894967ca8",
+      "name": "Clear pm_tasks",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1640,
+        90
+      ],
+      "parameters": {
+        "resource": "table",
+        "operation": "clear",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pm_tasks"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "319a839e-d34c-4965-ae3d-106877602b50",
+      "name": "Clear crm_leads",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1840,
+        90
+      ],
+      "parameters": {
+        "resource": "table",
+        "operation": "clear",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "crm_leads"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "222ddf6d-bb95-46c7-ae51-30d7dd60470a",
+      "name": "Clear call_handoffs",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2040,
+        90
+      ],
+      "parameters": {
+        "resource": "table",
+        "operation": "clear",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "call_handoffs"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "f671eef5-6734-455d-ac90-5e6771dfb236",
+      "name": "Clear ops_audit_log",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2240,
+        90
+      ],
+      "parameters": {
+        "resource": "table",
+        "operation": "clear",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "ops_audit_log"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "d22a428d-798e-45c5-ab39-46114c27f0c7",
+      "name": "Clear automation_errors",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2440,
+        90
+      ],
+      "parameters": {
+        "resource": "table",
+        "operation": "clear",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "automation_errors"
+        }
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "id": "a33ce29b-a5aa-48cc-af1e-8e28a2ab259b",
+      "name": "Build Seed Claims",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        90
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const ago = (d) => new Date(Date.now() - d * 86_400_000).toISOString();\nreturn [\n  { json: { claim_key: 'order:ORD-3901', order_id: 'ORD-3901', account_name: 'Kestrel Logistics', package_tier: 'Core Ops', task_id: 'PM-ORD-3901', channel_name: '#client-kestrel-logistics', amount_usd: 2500, created_at: ago(8) } },\n  { json: { claim_key: 'acct:kestrel-logistics:core-ops', order_id: 'ORD-3901', account_name: 'Kestrel Logistics', package_tier: 'Core Ops', task_id: 'PM-ORD-3901', channel_name: '#client-kestrel-logistics', amount_usd: 2500, created_at: ago(8) } },\n];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "dfcca38f-c467-485c-a8b5-00f81389a561",
+      "name": "Seed sale_claims",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2840,
+        90
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "sale_claims"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ba7a185e-7320-4643-a8c5-1564973e55d9",
+      "name": "Build Seed PM Tasks",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3040,
+        90
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const ago = (d) => new Date(Date.now() - d * 86_400_000).toISOString();\nreturn [\n  { json: { task_id: 'PM-ORD-3901', account_name: 'Kestrel Logistics', package_tier: 'Core Ops', channel_name: '#client-kestrel-logistics', status: 'in_progress', installment_count: 1, total_usd: 2500, notes: 'Initial deposit provisioned.', created_at: ago(8) } },\n];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "4e661ef6-50c4-4ffe-ab62-1d80a4ade8e6",
+      "name": "Seed pm_tasks",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3240,
+        90
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "pm_tasks"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "8fd8a3f5-95fe-4e0f-a363-8acbc74a07dc",
+      "name": "Build Seed CRM Leads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3440,
+        90
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const ago = (d) => new Date(Date.now() - d * 86_400_000).toISOString();\nreturn [\n  {\n    json: {\n      lead_id: 'LD-8801',\n      full_name: 'Elena Vance',\n      company: 'Summit Mechanical',\n      email: 'elena@summitmech.example',\n      annual_revenue: 280000,\n      monthly_budget: 3500,\n      business_model: 'local_service',\n      lane: 'priority_calendar',\n      stage: 'Lost',\n      card_status: 'lost',\n      sms_consent: true,\n      paid_buyer: false,\n      booking_time: '',\n      prep_note: 'Closed lost last month (reopens if lead re-engages).',\n      updated_at: ago(19),\n    },\n  },\n];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "3bb008f1-55eb-4278-ac94-ba30695d0e8a",
+      "name": "Seed crm_leads",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        3640,
+        90
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "crm_leads"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "80ac3cb5-5d82-4699-a421-0541159f3021",
+      "name": "Clear MailDev Inbox",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3840,
+        90
+      ],
+      "parameters": {
+        "method": "DELETE",
+        "url": "http://127.0.0.1:8025/email/all",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          },
+          "timeout": 5000
+        }
+      },
+      "executeOnce": true,
+      "onError": "continueRegularOutput",
+      "alwaysOutputData": true
+    },
+    {
+      "id": "c33d41c0-886b-4e13-a93e-6d0ebdc82c26",
+      "name": "Reset Receipt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4060,
+        90
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Shared helpers from src/shared.js: CONFIG\nconst CONFIG = {\n  baseUrl: 'http://127.0.0.1:5678',\n  inboxUrl: 'http://127.0.0.1:8025',\n  assetsUrl: 'http://127.0.0.1:8027',\n  company: 'Meridian Ops',\n  fromEmail: 'automations@meridianops.example',\n  opsEmail: 'ops-team@meridianops.example',\n  cutoffIso: '2026-10-15T13:00:00Z',\n};\n\n// ---- Node logic ----\nreturn [{ json: { ok: true, status: 'reset_complete', ops_board: `${CONFIG.baseUrl}/webhook/ops-board`, inbox: CONFIG.inboxUrl } }];"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "ae3658a4-2e49-4aa0-afbf-5955709f2de5",
+      "name": "Respond Reset OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        4260,
+        90
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": "={{ $json.http_status || 200 }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/json; charset=utf-8"
+              }
+            ]
+          },
+          "enableStreaming": false
+        }
+      }
+    },
+    {
+      "id": "8a49d045-ae2e-4b4b-ae68-e35c25c221e1",
+      "name": "Note 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -240
+      ],
+      "parameters": {
+        "content": "## 00 · Reset & Seed Sample Data\nCreates all 6 n8n Data Tables, clears rows + local MailDev inbox, and loads clean synthetic baseline accounts (*Kestrel Logistics* open onboarding task + *Summit Mechanical* closed-lost CRM card for reopen testing).",
+        "width": 560,
+        "height": 190,
+        "color": 7
+      }
+    }
+  ],
+  "connections": {
+    "Run Reset (Manual)": {
+      "main": [
+        [
+          {
+            "node": "Ensure sale_claims",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reset Webhook (GET)": {
+      "main": [
+        [
+          {
+            "node": "Ensure sale_claims",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure sale_claims": {
+      "main": [
+        [
+          {
+            "node": "Ensure pm_tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure pm_tasks": {
+      "main": [
+        [
+          {
+            "node": "Ensure crm_leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure crm_leads": {
+      "main": [
+        [
+          {
+            "node": "Ensure call_handoffs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure call_handoffs": {
+      "main": [
+        [
+          {
+            "node": "Ensure ops_audit_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure ops_audit_log": {
+      "main": [
+        [
+          {
+            "node": "Ensure automation_errors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ensure automation_errors": {
+      "main": [
+        [
+          {
+            "node": "Clear sale_claims",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear sale_claims": {
+      "main": [
+        [
+          {
+            "node": "Clear pm_tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear pm_tasks": {
+      "main": [
+        [
+          {
+            "node": "Clear crm_leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear crm_leads": {
+      "main": [
+        [
+          {
+            "node": "Clear call_handoffs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear call_handoffs": {
+      "main": [
+        [
+          {
+            "node": "Clear ops_audit_log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear ops_audit_log": {
+      "main": [
+        [
+          {
+            "node": "Clear automation_errors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear automation_errors": {
+      "main": [
+        [
+          {
+            "node": "Build Seed Claims",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Seed Claims": {
+      "main": [
+        [
+          {
+            "node": "Seed sale_claims",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Seed sale_claims": {
+      "main": [
+        [
+          {
+            "node": "Build Seed PM Tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Seed PM Tasks": {
+      "main": [
+        [
+          {
+            "node": "Seed pm_tasks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Seed pm_tasks": {
+      "main": [
+        [
+          {
+            "node": "Build Seed CRM Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Seed CRM Leads": {
+      "main": [
+        [
+          {
+            "node": "Seed crm_leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Seed crm_leads": {
+      "main": [
+        [
+          {
+            "node": "Clear MailDev Inbox",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clear MailDev Inbox": {
+      "main": [
+        [
+          {
+            "node": "Reset Receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reset Receipt": {
+      "main": [
+        [
+          {
+            "node": "Respond Reset OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/New_York",
+    "saveDataSuccessExecution": "all",
+    "saveManualExecutions": true,
+    "errorWorkflow": "meridianerr00001"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}

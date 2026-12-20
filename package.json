@@ -1,0 +1,16 @@
+{
+  "name": "meridian-ops-n8n-showcase",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Local n8n 2.45.5 suite: order onboarding, stateful CRM routing, booking guards, HMAC-SHA256 call handoffs, shared error handler, and HTTP E2E tests.",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "setup": "node run.mjs setup",
+    "start": "node run.mjs start",
+    "test": "node test/e2e.mjs"
+  }
+}
